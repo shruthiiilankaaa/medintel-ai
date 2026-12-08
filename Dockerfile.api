@@ -17,7 +17,6 @@ RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTr
 
 # Copy app source
 COPY app/ ./app/
-COPY .env .
 
 # Create data directory for ChromaDB persistence
 RUN mkdir -p /app/data/chroma_db

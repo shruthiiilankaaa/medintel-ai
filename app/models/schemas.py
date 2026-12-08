@@ -31,6 +31,7 @@ class QueryResponse(BaseModel):
 class UploadResponse(BaseModel):
     filename: str
     chunks_indexed: int
+    replaced_chunks: int = 0
     total_documents_indexed: int
     message: str
 

@@ -1,8 +1,8 @@
 import os
 import logging
 from dataclasses import dataclass
-from typing import List
-
+from typing import List, Optional
+from groq import Groq
 from langchain.schema import Document
 
 from app.core.vectorstore import similarity_search_with_scores
@@ -66,31 +66,24 @@ def compute_confidence(scores: List[float]) -> float:
 
 
 def generate_answer(prompt: str) -> str:
-    from groq import Groq
-
-    client = Groq(
-        api_key=os.getenv("GROQ_API_KEY")
-    )
+    client = Groq(api_key=settings.groq_api_key)
 
     response = client.chat.completions.create(
-        model="llama-3.1-8b-instant",
-        messages=[
-            {
-                "role": "user",
-                "content": prompt
-            }
-        ],
+        model=settings.llm_model,
+        messages=[{"role": "user", "content": prompt}],
         temperature=0.1,
-        max_tokens=512,
+        max_tokens=1500,
     )
 
-    return response.choices[0].message.content.strip()
+    text = response.choices[0].message.content
+    return (text or "").strip() or "The model returned an empty answer."
 
 
-def answer_query(query: str) -> RAGResponse:
+def answer_query(query: str, top_k: Optional[int] = None) -> RAGResponse:
+    k = top_k if top_k is not None else settings.top_k_docs
     results = similarity_search_with_scores(
         query,
-        k=settings.top_k_docs
+        k=k,
     )
 
     if not results:

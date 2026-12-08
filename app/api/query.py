@@ -37,7 +37,7 @@ async def query_documents(request: QueryRequest):
         )
 
     try:
-        rag_response = answer_query(request.query)
+        rag_response = answer_query(request.query, top_k=request.top_k)
     except Exception as e:
         logger.error(f"Query failed: {e}")
         raise HTTPException(

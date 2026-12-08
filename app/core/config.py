@@ -4,6 +4,7 @@ Centralised settings loaded from .env
 """
 
 from functools import lru_cache
+from typing import List
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -28,6 +29,7 @@ class Settings(BaseSettings):
     # API
     api_host: str = "0.0.0.0"
     api_port: int = 8000
+    cors_origins: List[str] = ["http://localhost:8501"]
 
     # Frontend
     streamlit_port: int = 8501
@@ -38,6 +40,8 @@ class Settings(BaseSettings):
     supabase_service_key: str
     supabase_db_url: str
 
+    groq_api_key: str
+    
     # Pydantic v2 config
     model_config = SettingsConfigDict(
         env_file=".env",

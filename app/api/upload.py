@@ -8,7 +8,7 @@ import logging
 from fastapi import APIRouter, UploadFile, File, HTTPException
 
 from app.core.ingestion import ingest_pdf
-from app.core.vectorstore import add_documents, collection_size
+from app.core.vectorstore import add_documents, collection_size, delete_by_source
 from app.models.schemas import UploadResponse
 
 router = APIRouter()
@@ -58,6 +58,7 @@ async def upload_pdf(file: UploadFile = File(...)):
                 f"{file.filename} — page {chunk.metadata['page']}"
             )
 
+        replaced = delete_by_source(file.filename)
         chunks_added = add_documents(chunks)
         total_indexed = collection_size()
 
@@ -70,6 +71,7 @@ async def upload_pdf(file: UploadFile = File(...)):
     return UploadResponse(
         filename=file.filename,
         chunks_indexed=chunks_added,
+        replaced_chunks=replaced,
         total_documents_indexed=total_indexed,
         message=f"Successfully indexed '{file.filename}' ({chunks_added} chunks).",
     )

@@ -10,6 +10,7 @@ env/
 
 # Data & models (too large for git)
 data/chroma_db/
+data/*.pdf
 *.pdf
 *.h5
 *.bin
@@ -24,8 +25,6 @@ data/chroma_db/
 .idea/
 *.swp
 
-# Docker
-.dockerignore
 
 # OS
 .DS_Store
