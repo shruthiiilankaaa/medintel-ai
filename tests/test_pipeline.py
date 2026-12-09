@@ -265,3 +265,45 @@ def test_query_passes_top_k_to_search(client):
         mock_search.reset_mock()
         answer_query("What is MIC?")
         mock_search.assert_called_once_with("What is MIC?", k=settings.top_k_docs)
+
+
+def test_fallback_preserves_json_metadata():
+    """Fallback path should keep parsed JSON metadata from 3-tuple results."""
+    import json
+    from app.core.rag_chain import answer_query
+
+    low_score_rows = [
+        (
+            "Amoxicillin is a penicillin antibiotic.",
+            json.dumps({"source": "who.pdf", "page": 12, "citation": "who.pdf — page 12"}),
+            0.25,
+        ),
+    ]
+
+    with patch("app.core.rag_chain.similarity_search_with_scores", return_value=low_score_rows), \
+         patch("app.core.rag_chain.generate_answer", return_value="Answer") as mock_gen:
+        resp = answer_query("What is amoxicillin?")
+
+    prompt_sent = mock_gen.call_args[0][0]
+    assert "[who.pdf — page 12]" in prompt_sent
+    assert "[unknown]" not in prompt_sent
+    assert resp.citations[0].source == "who.pdf"
+    assert resp.citations[0].page == 12
+
+
+def test_fallback_confidence_uses_fallback_scores():
+    """When no chunk meets threshold, confidence should use fallback chunks' scores."""
+    from app.core.rag_chain import answer_query, settings
+
+    low_score_rows = [
+        ("chunk 1", {"source": "a.pdf", "page": 1, "citation": "a.pdf — page 1"}, 0.30),
+        ("chunk 2", {"source": "a.pdf", "page": 2, "citation": "a.pdf — page 2"}, 0.24),
+        ("chunk 3", {"source": "a.pdf", "page": 3, "citation": "a.pdf — page 3"}, 0.10),
+    ]
+
+    with patch.object(settings, "confidence_threshold", 0.35), \
+         patch("app.core.rag_chain.similarity_search_with_scores", return_value=low_score_rows), \
+         patch("app.core.rag_chain.generate_answer", return_value="Answer"):
+        resp = answer_query("What is MIC?")
+
+    assert resp.confidence == 0.27

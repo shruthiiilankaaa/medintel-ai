@@ -1,7 +1,8 @@
 import os
+import json
 import logging
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Any, List, Optional, Tuple
 from groq import Groq
 from langchain.schema import Document
 
@@ -79,6 +80,25 @@ def generate_answer(prompt: str) -> str:
     return (text or "").strip() or "The model returned an empty answer."
 
 
+def _normalize_result(item: Any) -> Optional[Tuple[Document, float]]:
+    """Convert a 2-tuple (Document, score) or 3-tuple (content, metadata, score) into (Document, float)."""
+    if len(item) == 2:
+        doc, score = item
+        return doc, float(score)
+
+    if len(item) == 3:
+        content, metadata, score = item
+        if isinstance(metadata, str):
+            metadata = json.loads(metadata) if metadata else {}
+        doc = Document(
+            page_content=content,
+            metadata=metadata or {},
+        )
+        return doc, float(score)
+
+    return None
+
+
 def answer_query(query: str, top_k: Optional[int] = None) -> RAGResponse:
     k = top_k if top_k is not None else settings.top_k_docs
     results = similarity_search_with_scores(
@@ -94,59 +114,35 @@ def answer_query(query: str, top_k: Optional[int] = None) -> RAGResponse:
             query=query,
         )
 
+    parsed_results = [
+        parsed for item in results if (parsed := _normalize_result(item)) is not None
+    ]
+
     citations = []
     strong_docs = []
     scores = []
 
-    for item in results:
-
-        # Handle both:
-        # (Document, score)
-        # (content, metadata, score)
-
-        if len(item) == 2:
-            doc, score = item
-
-        elif len(item) == 3:
-            content, metadata, score = item
-
-            if isinstance(metadata, str):
-                import json
-                metadata = json.loads(metadata)
-
-            doc = Document(
-                page_content=content,
-                metadata=metadata or {}
-            )
-
-        else:
-            continue
-
+    for doc, score in parsed_results:
         citations.append(
             Citation(
                 source=doc.metadata.get("source", "unknown"),
                 page=doc.metadata.get("page", 0),
                 chunk_text=doc.page_content[:300],
-                score=round(float(score), 3),
+                score=round(score, 3),
             )
         )
 
         if score >= settings.confidence_threshold:
             strong_docs.append(doc)
-            scores.append(float(score))
+            scores.append(score)
 
-    context_docs = (
-        strong_docs
-        if strong_docs
-        else [
-            item[0] if len(item) == 2
-            else Document(
-                page_content=item[0],
-                metadata=item[1] if isinstance(item[1], dict) else {}
-            )
-            for item in results[:2]
-        ]
-    )
+    if strong_docs:
+        context_docs = strong_docs
+        confidence_scores = scores
+    else:
+        fallback = parsed_results[:2]
+        context_docs = [doc for doc, _ in fallback]
+        confidence_scores = [score for _, score in fallback]
 
     try:
         prompt = build_prompt(
@@ -160,7 +156,7 @@ def answer_query(query: str, top_k: Optional[int] = None) -> RAGResponse:
         logger.exception("Groq generation failed")
         answer = f"Error generating answer: {str(e)}"
 
-    confidence = compute_confidence(scores)
+    confidence = compute_confidence(confidence_scores)
 
     return RAGResponse(
         answer=answer,
